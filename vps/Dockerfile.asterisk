@@ -2,59 +2,51 @@ FROM ubuntu:24.04
 
 LABEL maintainer="VPS Call System" version="1.0"
 
-# Install dependencies
-RUN apt-get update && apt-get install -y \
-    build-essential \
-    git \
+ENV DEBIAN_FRONTEND=noninteractive
+
+# Install core dependencies required for Asterisk
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    asterisk \
+    asterisk-core-sounds-en \
+    asterisk-moh-opsound-default \
+    asterisk-voicemail \
+    asterisk-res-pjsip \
+    asterisk-res-pjsip-registrar \
+    asterisk-res-pjsip-outbound-registration \
+    asterisk-res-pjsip-caller-id \
+    asterisk-modules \
+    asterisk-doc \
     wget \
     curl \
-    libjansson-dev \
-    libssl-dev \
-    libxml2-dev \
-    sqlite3 \
-    libsqlite3-dev \
-    uuid-dev \
-    libpopt-dev \
-    libedit-dev \
-    libcurl4-openssl-dev \
-    unixodbc-dev \
-    texinfo \
-    pkg-config \
-    automake \
-    autoconf \
-    libtool \
-    libtoolize \
-    && rm -rf /var/lib/apt/lists/*
+    ca-certificates \
+    ssl-cert \
+    && apt-get clean \
+    && rm -rf /var/lib/apt/lists/* \
+    && rm -rf /tmp/* /var/tmp/*
 
-# Download and compile Asterisk
-WORKDIR /usr/src
-RUN git clone --depth 1 --branch 20.7.0 https://github.com/asterisk/asterisk.git
+# Verify Asterisk installation
+RUN asterisk -v || (echo "Asterisk installation failed" && exit 1)
 
-WORKDIR /usr/src/asterisk
-RUN ./configure --with-pjproject-bundled --prefix=/opt/asterisk
-RUN make -j4
-RUN make install
+# Create/verify asterisk user and directories
+RUN usermod -d /var/lib/asterisk asterisk 2>/dev/null || useradd -m -d /var/lib/asterisk asterisk
+RUN mkdir -p /var/log/asterisk /var/spool/asterisk /var/lib/asterisk
+RUN chown -R asterisk:asterisk /var/log/asterisk /var/spool/asterisk /var/lib/asterisk /etc/asterisk
 
-# Create asterisk user and directories
-RUN useradd -m -d /var/lib/asterisk asterisk
-RUN mkdir -p /var/log/asterisk /var/spool/asterisk
-RUN chown -R asterisk:asterisk /var/log/asterisk /var/spool/asterisk /opt/asterisk
+# Copy configuration files
+COPY asterisk/pjsip.conf /etc/asterisk/pjsip.conf
+COPY asterisk/extensions.conf /etc/asterisk/extensions.conf
+COPY asterisk/http.conf /etc/asterisk/http.conf
+COPY asterisk/modules.conf /etc/asterisk/modules.conf
 
-# Copy configuration
-COPY asterisk/pjsip.conf /opt/asterisk/etc/asterisk/
-COPY asterisk/extensions.conf /opt/asterisk/etc/asterisk/
-COPY asterisk/http.conf /opt/asterisk/etc/asterisk/
-COPY asterisk/modules.conf /opt/asterisk/etc/asterisk/
-
-RUN chown asterisk:asterisk /opt/asterisk/etc/asterisk/*.conf
+RUN chown asterisk:asterisk /etc/asterisk/*.conf && chmod 644 /etc/asterisk/*.conf
 
 # Expose ports
 EXPOSE 5060/tcp 5060/udp 8089/tcp
 
 # Health check
 HEALTHCHECK --interval=30s --timeout=10s --start-period=5s --retries=3 \
-    CMD /opt/asterisk/bin/asterisk -rx "core show version" || exit 1
+    CMD asterisk -rx "core show version" 2>/dev/null || exit 1
 
-# Start Asterisk
+# Start Asterisk in foreground
 USER asterisk
-CMD ["/opt/asterisk/sbin/asterisk", "-f"]
+CMD ["asterisk", "-f"]

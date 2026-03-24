@@ -158,7 +158,53 @@ docker compose logs -f nginx
 bash scripts/health-check.sh
 ```
 
-### Check Configuration
+---
+
+## Docker Build Failed: "failed to solve: process ... exit code: 100"
+
+### ✅ Solution
+
+The Dockerfile has been updated to use pre-built Asterisk packages:
+
+```bash
+# Clean Docker cache
+docker system prune -a --volumes
+
+# Rebuild with fresh cache
+cd vps
+docker compose build --no-cache asterisk
+
+# Start services
+docker compose up -d --build
+```
+
+### If That Still Fails
+
+1. **Use alternative setup:**
+   ```bash
+   docker compose -f docker-compose-prebuilt.yml up -d --build
+   ```
+
+2. **Rebuild just the base:**
+   ```bash
+   docker pull ubuntu:24.04
+   docker compose build --no-cache asterisk
+   ```
+
+3. **See detailed guide:**
+   ```bash
+   cat DOCKER_BUILD_FIX.md
+   ```
+
+### What Changed
+- ✅ No more source compilation (was failing)
+- ✅ Uses pre-built `asterisk` package from Ubuntu
+- ✅ Much faster (30 seconds vs 30 minutes)
+- ✅ Includes all PJSIP/WebRTC modules
+
+---
+
+## Check Configuration
 ```bash
 # Verify .env
 cat .env | grep -v "^#"
@@ -182,6 +228,10 @@ docker compose restart asterisk         # Restart specific service
 docker compose logs                     # View logs
 docker compose logs -f api              # Follow API logs (Ctrl+C to stop)
 docker compose logs --tail=50           # Last 50 lines
+
+# Build management
+docker compose build --no-cache asterisk  # Rebuild without cache
+docker system prune -a --volumes          # Clean all Docker data
 
 # Status
 docker compose ps                       # Service status

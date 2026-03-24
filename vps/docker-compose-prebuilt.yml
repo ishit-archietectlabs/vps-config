@@ -1,0 +1,134 @@
+version: '3.8'
+
+services:
+  nginx:
+    image: nginx:latest
+    container_name: vps-nginx
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./certs:/etc/letsencrypt:ro
+      - ./logs/nginx:/var/log/nginx
+    depends_on:
+      - asterisk
+      - api
+    networks:
+      - vps-network
+    restart: unless-stopped
+
+  asterisk:
+    image: ubuntu:24.04
+    container_name: vps-asterisk
+    build:
+      context: .
+      dockerfile: Dockerfile.asterisk
+    volumes:
+      - ./asterisk/pjsip.conf:/etc/asterisk/pjsip.conf:ro
+      - ./asterisk/extensions.conf:/etc/asterisk/extensions.conf:ro
+      - ./asterisk/http.conf:/etc/asterisk/http.conf:ro
+      - ./asterisk/modules.conf:/etc/asterisk/modules.conf:ro
+      - ./logs/asterisk:/var/log/asterisk
+      - ./certs:/etc/letsencrypt:ro
+    ports:
+      - "5060:5060/tcp"
+      - "5060:5060/udp"
+      - "8089:8089/tcp"
+    networks:
+      - vps-network
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "asterisk", "-rx", "core show version"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  api:
+    image: node:18-alpine
+    container_name: vps-api
+    working_dir: /app
+    volumes:
+      - ./api:/app
+      - ./logs/api:/app/logs
+    environment:
+      - NODE_ENV=production
+      - DB_HOST=postgres
+      - DB_PORT=5432
+      - DB_NAME=${DB_NAME}
+      - DB_USER=${DB_USER}
+      - DB_PASS=${DB_PASS}
+      - JWT_SECRET=${JWT_SECRET}
+      - DOMAIN=${DOMAIN}
+    ports:
+      - "3000:3000"
+    command: npm start
+    depends_on:
+      - postgres
+    networks:
+      - vps-network
+    restart: unless-stopped
+
+  postgres:
+    image: postgres:15-alpine
+    container_name: vps-postgres
+    environment:
+      - POSTGRES_DB=${DB_NAME}
+      - POSTGRES_USER=${DB_USER}
+      - POSTGRES_PASSWORD=${DB_PASS}
+    volumes:
+      - ./db/schema.sql:/docker-entrypoint-initdb.d/schema.sql:ro
+      - postgres-data:/var/lib/postgresql/data
+      - ./logs/postgres:/var/log/postgresql
+    ports:
+      - "5432:5432"
+    networks:
+      - vps-network
+    restart: unless-stopped
+
+  redis:
+    image: redis:7-alpine
+    container_name: vps-redis
+    volumes:
+      - redis-data:/data
+    ports:
+      - "6379:6379"
+    networks:
+      - vps-network
+    restart: unless-stopped
+
+  prometheus:
+    image: prom/prometheus:latest
+    container_name: vps-prometheus
+    volumes:
+      - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus-data:/prometheus
+    ports:
+      - "9090:9090"
+    networks:
+      - vps-network
+    restart: unless-stopped
+
+  grafana:
+    image: grafana/grafana:latest
+    container_name: vps-grafana
+    environment:
+      - GF_SECURITY_ADMIN_PASSWORD=${GRAFANA_PASS}
+      - GF_USERS_ALLOW_SIGN_UP=false
+    volumes:
+      - grafana-data:/var/lib/grafana
+    ports:
+      - "3001:3000"
+    networks:
+      - vps-network
+    restart: unless-stopped
+
+volumes:
+  postgres-data:
+  redis-data:
+  prometheus-data:
+  grafana-data:
+
+networks:
+  vps-network:
+    driver: bridge
