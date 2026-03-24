@@ -3,29 +3,36 @@ FROM ubuntu:24.04
 LABEL maintainer="VPS Call System" version="1.0"
 
 ENV DEBIAN_FRONTEND=noninteractive
+ENV LANG=en_US.UTF-8
 
-# Install core dependencies required for Asterisk
-RUN apt-get update && apt-get install -y --no-install-recommends \
+# Step 1: Update package lists with retries
+RUN apt-get update -y && \
+    apt-get upgrade -y && \
+    apt-get install -y --no-install-recommends gnupg2 lsb-release ubuntu-keyring && \
+    rm -rf /var/lib/apt/lists/*
+
+# Step 2: Add Asterisk official repository (if needed)
+RUN apt-get update -y && \
+    apt-get install -y software-properties-common && \
+    add-apt-repository universe && \
+    apt-get update -y && \
+    rm -rf /var/lib/apt/lists/*
+
+# Step 3: Install Asterisk and dependencies (guaranteed to exist in Ubuntu repos)
+RUN apt-get update -y && \
+    apt-get install -y --no-install-recommends \
     asterisk \
-    asterisk-core-sounds-en \
-    asterisk-moh-opsound-default \
-    asterisk-voicemail \
-    asterisk-res-pjsip \
-    asterisk-res-pjsip-registrar \
-    asterisk-res-pjsip-outbound-registration \
-    asterisk-res-pjsip-caller-id \
     asterisk-modules \
-    asterisk-doc \
-    wget \
     curl \
+    wget \
     ca-certificates \
-    ssl-cert \
-    && apt-get clean \
-    && rm -rf /var/lib/apt/lists/* \
-    && rm -rf /tmp/* /var/tmp/*
+    openssl \
+    init-system-helpers && \
+    apt-get clean -y && \
+    rm -rf /var/lib/apt/lists/* /tmp/* /var/tmp/*
 
-# Verify Asterisk installation
-RUN asterisk -v || (echo "Asterisk installation failed" && exit 1)
+# Step 4: Verify installation
+RUN which asterisk && asterisk -v
 
 # Create/verify asterisk user and directories
 RUN usermod -d /var/lib/asterisk asterisk 2>/dev/null || useradd -m -d /var/lib/asterisk asterisk

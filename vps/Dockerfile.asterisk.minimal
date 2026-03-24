@@ -1,0 +1,16 @@
+FROM peterdavehello/asterisk:20-latest
+
+LABEL maintainer="VPS Call System" version="1.0"
+
+# The base image already has Asterisk installed with all modules
+# Just add configuration
+
+# Expose ports
+EXPOSE 5060/tcp 5060/udp 8089/tcp
+
+# Health check
+HEALTHCHECK --interval=30s --timeout=10s --start-period=5s --retries=3 \
+    CMD asterisk -rx "core show version" 2>/dev/null || exit 1
+
+# Start Asterisk
+CMD ["asterisk", "-f"]
