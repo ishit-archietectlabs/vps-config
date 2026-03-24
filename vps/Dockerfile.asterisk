@@ -1,0 +1,60 @@
+FROM ubuntu:24.04
+
+LABEL maintainer="VPS Call System" version="1.0"
+
+# Install dependencies
+RUN apt-get update && apt-get install -y \
+    build-essential \
+    git \
+    wget \
+    curl \
+    libjansson-dev \
+    libssl-dev \
+    libxml2-dev \
+    sqlite3 \
+    libsqlite3-dev \
+    uuid-dev \
+    libpopt-dev \
+    libedit-dev \
+    libcurl4-openssl-dev \
+    unixodbc-dev \
+    texinfo \
+    pkg-config \
+    automake \
+    autoconf \
+    libtool \
+    libtoolize \
+    && rm -rf /var/lib/apt/lists/*
+
+# Download and compile Asterisk
+WORKDIR /usr/src
+RUN git clone --depth 1 --branch 20.7.0 https://github.com/asterisk/asterisk.git
+
+WORKDIR /usr/src/asterisk
+RUN ./configure --with-pjproject-bundled --prefix=/opt/asterisk
+RUN make -j4
+RUN make install
+
+# Create asterisk user and directories
+RUN useradd -m -d /var/lib/asterisk asterisk
+RUN mkdir -p /var/log/asterisk /var/spool/asterisk
+RUN chown -R asterisk:asterisk /var/log/asterisk /var/spool/asterisk /opt/asterisk
+
+# Copy configuration
+COPY asterisk/pjsip.conf /opt/asterisk/etc/asterisk/
+COPY asterisk/extensions.conf /opt/asterisk/etc/asterisk/
+COPY asterisk/http.conf /opt/asterisk/etc/asterisk/
+COPY asterisk/modules.conf /opt/asterisk/etc/asterisk/
+
+RUN chown asterisk:asterisk /opt/asterisk/etc/asterisk/*.conf
+
+# Expose ports
+EXPOSE 5060/tcp 5060/udp 8089/tcp
+
+# Health check
+HEALTHCHECK --interval=30s --timeout=10s --start-period=5s --retries=3 \
+    CMD /opt/asterisk/bin/asterisk -rx "core show version" || exit 1
+
+# Start Asterisk
+USER asterisk
+CMD ["/opt/asterisk/sbin/asterisk", "-f"]
