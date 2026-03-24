@@ -46,7 +46,6 @@ sudo apt-get install -y docker-ce docker-ce-cli containerd.io docker-compose-plu
 
 echo -e "${YELLOW}[4/10]${NC} Adding user to docker group..."
 sudo usermod -aG docker $USER
-newgrp docker
 
 echo -e "${YELLOW}[5/10]${NC} Installing Certbot for SSL..."
 sudo apt-get install -y certbot python3-certbot-nginx
@@ -103,7 +102,20 @@ mkdir -p certs/call.yourdomain.com
 echo -e "${YELLOW}NOTE: You must run the following to generate SSL certificates:${NC}"
 echo -e "${GREEN}sudo certbot certonly --standalone -d call.yourdomain.com${NC}"
 
-echo -e "${YELLOW}[10/10]${NC} Starting Docker services..."
+echo -e "${YELLOW}[10/10]${NC} Activating docker group..."
+# Source the docker group membership so docker commands work without sudo
+if [ -f /etc/group ]; then
+    sg docker -c 'docker ps > /dev/null 2>&1' && echo -e "${GREEN}✓ Docker group activated${NC}" || {
+        echo -e "${YELLOW}⚠ Docker group needs activation${NC}"
+        echo -e "${YELLOW}Run this command to activate docker:${NC}"
+        echo -e "${GREEN}newgrp docker${NC}"
+        echo -e "${YELLOW}Then re-run:${NC}"
+        echo -e "${GREEN}docker compose up -d --build${NC}"
+        exit 0
+    }
+fi
+
+echo -e "${YELLOW}Starting Docker services...${NC}"
 docker compose up -d --build
 
 echo -e "${GREEN}=================================================="
