@@ -1,0 +1,136 @@
+# COPY-PASTE SOLUTION FOR YOUR VPS
+
+## ⚡ OPTION 1: Auto-Fix Script (Easiest)
+
+**Just run this on your VPS:**
+
+```bash
+cd /opt/vps-call-system
+bash scripts/fix-docker-build.sh
+```
+
+That's it! The script handles everything.
+
+---
+
+## ⚡ OPTION 2: Manual Commands (If script doesn't work)
+
+**Copy-paste these commands one by one:**
+
+```bash
+# 1. Go to vps directory where you cloned repo
+cd /opt/vps-call-system
+
+# 2. Pull latest code with fixes
+git pull origin main
+
+# 3. Stop any running services
+docker compose down
+
+# 4. Clean Docker completely
+docker system prune -a --volumes --force
+
+# 5. Rebuild Asterisk with fresh cache
+docker compose build --no-cache --pull asterisk
+
+# 6. Start services
+docker compose up -d
+
+# 7. Check if it worked
+docker compose ps
+docker compose logs asterisk
+```
+
+---
+
+## ⚡ OPTION 3: Ultra-Fast Pre-Built Image
+
+**Fastest method - uses pre-built Docker image:**
+
+```bash
+cd /opt/vps-call-system
+git pull origin main
+
+# Clean
+docker system prune -a --volumes --force
+
+# Build using minimal Dockerfile (seconds, not minutes)
+docker build -t vps-asterisk -f Dockerfile.asterisk.minimal .
+
+# Start
+docker compose up -d
+```
+
+---
+
+## ✅ Verify It Worked
+
+```bash
+# Should show asterisk is running
+docker compose ps asterisk
+
+# Should show Asterisk version
+docker compose exec asterisk asterisk -rx "core show version"
+
+# Should show healthy
+bash scripts/health-check.sh
+```
+
+**Expected output:**
+```
+CONTAINER ID   IMAGE            STATUS
+abc123...      vps-asterisk     Up (healthy)
+
+---
+
+Asterisk 20.x.x
+```
+
+---
+
+## 🆘 If It STILL Fails
+
+**Possible issue: Old DNS/cached package list**
+
+```bash
+# Nuclear option - fresh start
+docker system prune -a --volumes --force
+docker image rm ubuntu:24.04 2>/dev/null || true
+
+# Rebuild with fresh pull
+docker compose build --no-cache --pull asterisk
+
+# Check what's happening
+docker compose build --no-cache --pull asterisk 2>&1 | tail -50
+```
+
+---
+
+## 📝 What Was Fixed
+
+✅ Old Dockerfile was trying to compile Asterisk from source (failed)
+✅ New Dockerfile uses pre-built packages from Ubuntu repos
+✅ Minimal Dockerfile uses pre-built Docker image (safest)
+✅ Auto-fix script handles everything
+
+---
+
+## 📂 New Files in Latest Update
+
+- `IMMEDIATE_FIX.md` - This guide
+- `Dockerfile.asterisk.minimal` - Fast pre-built option
+- `scripts/fix-docker-build.sh` - Automatic fix script
+- Updated `Dockerfile.asterisk` - Better package handling
+
+---
+
+## 🎯 TL;DR
+
+**Just run:**
+```bash
+cd /opt/vps-call-system
+git pull origin main
+bash scripts/fix-docker-build.sh
+```
+
+Done! ✨
